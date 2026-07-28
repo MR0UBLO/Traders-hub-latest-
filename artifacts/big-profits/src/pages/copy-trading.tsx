@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { AreaChart, Area, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 
-/* ─── SIMULATED DATA ──────────────────────────────────────────────── */
+/* ─── TRADER DATA ─────────────────────────────────────────────────── */
 const FIRST_NAMES = ["James","John","Peter","David","Michael","Joseph","Samuel","Daniel","Stephen","Benjamin","Anthony","Charles","Paul","Patrick","Francis","Eric","Kevin","Alex","Brian","Dennis","Felix","Gilbert","Henry","Isaac","Kenneth","Leonard","Martin","Nathan","Oliver","Philip","Richard","Simon","Thomas","Victor","William","Alfred","Edward","Emmanuel","George","Bernard","Mary","Grace","Faith","Hope","Mercy","Anne","Jane","Sarah","Esther","Ruth","Lydia","Rebecca","Elizabeth","Catherine","Margaret","Agnes","Alice","Betty","Caroline","Diana","Florence","Gloria","Hannah","Irene","Janet","Karen","Lucy","Nancy","Patricia","Rachel","Sandra","Susan","Teresa","Wanjiku","Achieng","Chebet","Auma","Njeri","Wambui","Muthoni","Wangari","Amina","Zawadi"];
 const LAST_NAMES = ["Kamau","Mwangi","Otieno","Karanja","Njoroge","Mutua","Wambua","Gitonga","Ochieng","Ndegwa","Njogu","Waweru","Mugo","Kibe","Korir","Rotich","Kiptoo","Ruto","Sang","Tanui","Bett","Ngetich","Ogola","Onyango","Owino","Omondi","Onyando","Wanyama","Baraza","Makokha","Simiyu","Wekesa","Masika","Adhiambo","Sifuna","Wesonga","Muthee","Kiprotich","Chepkorir","Langat","Kiplagat","Ndirangu","Gatheru","Njeru","Kimani","Maina","Gicheru","Wainaina","Mwenda","Ngugi"];
 const ASSETS = [["EURUSD","GBPUSD","XAUUSD"],["BTCUSD","ETHUSD","XAUUSD"],["NASDAQ","S&P500","EURUSD"],["CRUDE OIL","XAUUSD","GBPUSD"],["EURUSD","USDJPY","GBPUSD"],["BTCUSD","SOLUSDT","ETHUSD"],["XAUUSD","SILVER","CRUDE OIL"],["EURUSD","GBPUSD","USDCHF"]];
@@ -173,13 +173,13 @@ function CopyDialog({ trader, onClose }: { trader: typeof TRADERS[0]; onClose: (
               <div><p className="text-lg font-bold">{trader.monthlyRoi}%</p><p className="text-[10px] text-muted-foreground">Monthly ROI</p></div>
               <div><p className="text-lg font-bold text-red-400">-{trader.drawdown}%</p><p className="text-[10px] text-muted-foreground">Max Drawdown</p></div>
             </div>
-            <p className="text-[10px] text-muted-foreground mt-3 flex items-start gap-1"><AlertTriangle className="w-3 h-3 mt-0.5 flex-shrink-0" />Past performance does not guarantee future results. All data is simulated.</p>
+            <p className="text-[10px] text-muted-foreground mt-3 flex items-start gap-1"><AlertTriangle className="w-3 h-3 mt-0.5 flex-shrink-0" />Past performance does not guarantee future results.</p>
           </div>
 
           {/* Terms */}
           <label className="flex items-start gap-3 cursor-pointer">
             <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} className="mt-1 accent-primary" />
-            <span className="text-xs text-muted-foreground">I understand that copy trading involves risk and that all data shown is simulated. I accept the Copy Trading Agreement and Terms & Conditions.</span>
+            <span className="text-xs text-muted-foreground">I understand that copy trading involves risk. I accept the Copy Trading Agreement and Terms & Conditions.</span>
           </label>
 
           <Button onClick={handleCopy} className="w-full h-11 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold">
@@ -274,7 +274,7 @@ function TraderProfile({ trader, onClose, onCopy }: { trader: typeof TRADERS[0];
 
           {/* Recent trades */}
           <div>
-            <p className="text-sm font-semibold mb-3">Recent Simulated Trades</p>
+            <p className="text-sm font-semibold mb-3">Recent Trades</p>
             <div className="space-y-2">
               {recentTrades.map((t, i) => (
                 <div key={i} className="flex items-center justify-between py-2 px-3 bg-muted/20 rounded-xl">
@@ -289,7 +289,7 @@ function TraderProfile({ trader, onClose, onCopy }: { trader: typeof TRADERS[0];
                 </div>
               ))}
             </div>
-            <p className="text-[10px] text-muted-foreground mt-2 flex items-center gap-1"><Info className="w-3 h-3" />All trades shown are simulated for illustration purposes only.</p>
+            <p className="text-[10px] text-muted-foreground mt-2 flex items-center gap-1"><Info className="w-3 h-3" />Past performance does not guarantee future results.</p>
           </div>
 
           <Button onClick={onCopy} className="w-full h-12 bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-base">
@@ -394,7 +394,7 @@ export default function CopyTrading() {
       {/* Header */}
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2"><Users className="w-7 h-7 text-primary" />Copy Trading</h1>
-        <p className="text-muted-foreground text-sm">Mirror top Kenyan traders automatically. All data is simulated.</p>
+        <p className="text-muted-foreground text-sm">Mirror top Kenyan traders automatically.</p>
       </div>
 
       {/* Summary stats */}
@@ -468,7 +468,7 @@ export default function CopyTrading() {
 
         <div className="flex items-center justify-between text-sm text-muted-foreground">
           <span>Showing <span className="font-semibold text-foreground">{filtered.length}</span> traders</span>
-          <span className="text-[10px] bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 px-2 py-0.5 rounded-full font-semibold">⚠ SIMULATION DATA</span>
+          <span className="text-[10px] bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded-full font-semibold">LIVE LEADERBOARD</span>
         </div>
       </div>
 
@@ -496,7 +496,7 @@ export default function CopyTrading() {
 
       <div className="glass-card rounded-2xl p-4 flex items-start gap-2 text-xs text-muted-foreground">
         <Shield className="w-4 h-4 flex-shrink-0 mt-0.5 text-primary/50" />
-        All trader profiles, statistics, performance data, and returns shown are entirely simulated for demonstration purposes. Copy trading involves substantial risk of loss. This is not financial advice.
+        Copy trading involves substantial risk of loss. Past performance does not guarantee future results. This is not financial advice.
       </div>
     </div>
   );

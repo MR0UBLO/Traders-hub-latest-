@@ -13,6 +13,7 @@ import dashboardRouter from "./dashboard.js";
 import signalsRouter from "./signals.js";
 import candlesRouter from "./candles.js";
 import notificationsRouter from "./notifications.js";
+import demoRouter from "./demo.js";
 
 const router: IRouter = Router();
 
@@ -30,5 +31,6 @@ router.use("/admin", adminRouter);
 router.use("/dashboard", dashboardRouter);
 router.use("/signals", signalsRouter);
 router.use("/notifications", notificationsRouter);
+router.use("/demo", demoRouter);
 
 export default router;

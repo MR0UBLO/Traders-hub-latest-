@@ -1,15 +1,19 @@
 import { Router } from "express";
-import { db, walletsTable } from "@workspace/db";
+import { db, walletsTable, demoWalletsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
 import { logger } from "../lib/logger.js";
 
 const router = Router();
 
-// GET /api/wallet
+// GET /api/wallet?account=real|demo
 router.get("/", requireAuth, async (req: AuthRequest, res) => {
   try {
-    const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.userId!)).limit(1);
+    const account = (req.query.account as string) || "real";
+    const isDemo = account === "demo";
+    const table = isDemo ? demoWalletsTable : walletsTable;
+
+    const [wallet] = await db.select().from(table).where(eq(table.userId, req.userId!)).limit(1);
     if (!wallet) {
       res.status(404).json({ error: "Wallet not found" });
       return;
@@ -20,6 +24,7 @@ router.get("/", requireAuth, async (req: AuthRequest, res) => {
       balance: Number(wallet.balance),
       totalDeposited: Number(wallet.totalDeposited),
       totalProfit: Number(wallet.totalProfit),
+      accountType: isDemo ? "demo" : "real",
     });
   } catch (err) {
     logger.error({ err }, "Get wallet error");

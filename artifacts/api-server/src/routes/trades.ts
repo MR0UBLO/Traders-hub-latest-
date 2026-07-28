@@ -1,21 +1,28 @@
 import { Router } from "express";
-import { db, tradesTable, walletsTable, usersTable, followersTable } from "@workspace/db";
+import { db, tradesTable, walletsTable, demoWalletsTable, followersTable } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import { requireAuth, type AuthRequest } from "../middlewares/auth.js";
-import { getCurrentPrice, simulateProfitLoss, SYMBOLS } from "../lib/market.js";
+import { getCurrentPrice, SYMBOLS } from "../lib/market.js";
 import { logger } from "../lib/logger.js";
 import { sql } from "drizzle-orm";
 
 const router = Router();
 
+function generateTicket(): string {
+  return `TKT-${Date.now()}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+}
+
 function formatTrade(trade: Record<string, unknown>, userName?: string) {
   return {
     id: trade.id,
     userId: trade.userId,
+    accountType: trade.accountType ?? "real",
+    ticketNumber: trade.ticketNumber ?? null,
     symbol: trade.symbol,
     direction: trade.direction,
     amount: Number(trade.amount),
     lotSize: trade.lotSize != null ? Number(trade.lotSize) : null,
+    marginUsed: trade.marginUsed != null ? Number(trade.marginUsed) : null,
     entryPrice: Number(trade.entryPrice),
     closePrice: trade.closePrice != null ? Number(trade.closePrice) : null,
     stopLoss: trade.stopLoss != null ? Number(trade.stopLoss) : null,
@@ -31,10 +38,16 @@ function formatTrade(trade: Record<string, unknown>, userName?: string) {
   };
 }
 
-// GET /api/trades
+// GET /api/trades?account=real|demo
 router.get("/", requireAuth, async (req: AuthRequest, res) => {
   try {
-    const trades = await db.select().from(tradesTable).where(eq(tradesTable.userId, req.userId!)).orderBy(desc(tradesTable.createdAt)).limit(100);
+    const account = (req.query.account as string) || "real";
+    const trades = await db
+      .select()
+      .from(tradesTable)
+      .where(and(eq(tradesTable.userId, req.userId!), eq(tradesTable.accountType, account)))
+      .orderBy(desc(tradesTable.createdAt))
+      .limit(200);
     res.json(trades.map((t) => formatTrade(t as unknown as Record<string, unknown>)));
   } catch (err) {
     logger.error({ err }, "Get trades error");
@@ -42,12 +55,16 @@ router.get("/", requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
-// GET /api/trades/open
+// GET /api/trades/open?account=real|demo
 router.get("/open", requireAuth, async (req: AuthRequest, res) => {
   try {
-    const trades = await db.select().from(tradesTable).where(and(eq(tradesTable.userId, req.userId!), eq(tradesTable.status, "open"))).orderBy(desc(tradesTable.createdAt));
+    const account = (req.query.account as string) || "real";
+    const trades = await db
+      .select()
+      .from(tradesTable)
+      .where(and(eq(tradesTable.userId, req.userId!), eq(tradesTable.accountType, account), eq(tradesTable.status, "open")))
+      .orderBy(desc(tradesTable.createdAt));
 
-    // Compute floating P/L for each open trade using current market price
     const formattedTrades = trades.map((t) => {
       const formatted = formatTrade(t as unknown as Record<string, unknown>);
       try {
@@ -78,7 +95,9 @@ router.get("/open", requireAuth, async (req: AuthRequest, res) => {
 // POST /api/trades
 router.post("/", requireAuth, async (req: AuthRequest, res) => {
   try {
-    const { symbol, direction, amount, lotSize, stopLoss, takeProfit } = req.body;
+    const { symbol, direction, amount, lotSize, stopLoss, takeProfit, accountType: rawAccountType } = req.body;
+    const accountType: "real" | "demo" = rawAccountType === "demo" ? "demo" : "real";
+
     if (!symbol || !direction || !amount) {
       res.status(400).json({ error: "symbol, direction, and amount are required" });
       return;
@@ -97,11 +116,10 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
       return;
     }
     if (amt < 100) {
-      res.status(400).json({ error: "Minimum trade amount is 100 KES" });
+      res.status(400).json({ error: "Minimum trade amount is $100 USD" });
       return;
     }
 
-    // Validate optional fields
     const slNum = stopLoss != null ? Number(stopLoss) : null;
     const tpNum = takeProfit != null ? Number(takeProfit) : null;
     const lotSizeNum = lotSize != null ? Number(lotSize) : null;
@@ -115,17 +133,24 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
       return;
     }
 
-    // Check wallet balance
-    const [wallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, req.userId!)).limit(1);
+    // Check wallet balance for the correct account type
+    const walletTable = accountType === "demo" ? demoWalletsTable : walletsTable;
+    const [wallet] = await db.select().from(walletTable).where(eq(walletTable.userId, req.userId!)).limit(1);
+
     if (!wallet || Number(wallet.balance) < amt) {
-      res.status(400).json({ error: "Insufficient balance. Please deposit funds first." });
+      if (accountType === "real") {
+        res.status(400).json({ error: "Insufficient available balance. Please deposit additional funds before opening this position." });
+      } else {
+        res.status(400).json({ error: "Insufficient demo balance. Please reset your demo account to restore $10,000." });
+      }
       return;
     }
 
     const price = getCurrentPrice(symbol);
     const entryPrice = direction === "buy" ? price.ask : price.bid;
+    const marginUsed = parseFloat((amt * 0.01).toFixed(4)); // 1% margin requirement
 
-    // Validate SL/TP logic
+    // Validate SL/TP
     if (slNum !== null) {
       if (direction === "buy" && slNum >= entryPrice) {
         res.status(400).json({ error: "Stop loss must be below entry price for a Buy trade" });
@@ -147,15 +172,18 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
       }
     }
 
-    // Deduct from wallet
-    await db.update(walletsTable).set({ balance: sql`${walletsTable.balance} - ${amt}` }).where(eq(walletsTable.userId, req.userId!));
+    // Deduct from the correct wallet
+    await db.update(walletTable).set({ balance: sql`${walletTable.balance} - ${amt}` }).where(eq(walletTable.userId, req.userId!));
 
     const [trade] = await db.insert(tradesTable).values({
       userId: req.userId!,
+      accountType,
+      ticketNumber: generateTicket(),
       symbol,
       direction,
       amount: String(amt),
       lotSize: lotSizeNum != null ? String(lotSizeNum) : null,
+      marginUsed: String(marginUsed),
       entryPrice: String(entryPrice),
       stopLoss: slNum != null ? String(slNum) : null,
       takeProfit: tpNum != null ? String(tpNum) : null,
@@ -163,25 +191,30 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
       isCopied: false,
     }).returning();
 
-    // Auto-copy to followers
-    const followers = await db.select().from(followersTable).where(eq(followersTable.traderId, req.userId!));
-    for (const follower of followers) {
-      const followerWallet = await db.select().from(walletsTable).where(eq(walletsTable.userId, follower.followerId)).limit(1);
-      if (followerWallet[0] && Number(followerWallet[0].balance) >= amt) {
-        await db.update(walletsTable).set({ balance: sql`${walletsTable.balance} - ${amt}` }).where(eq(walletsTable.userId, follower.followerId));
-        await db.insert(tradesTable).values({
-          userId: follower.followerId,
-          symbol,
-          direction,
-          amount: String(amt),
-          lotSize: lotSizeNum != null ? String(lotSizeNum) : null,
-          entryPrice: String(entryPrice),
-          stopLoss: slNum != null ? String(slNum) : null,
-          takeProfit: tpNum != null ? String(tpNum) : null,
-          status: "open",
-          isCopied: true,
-          copiedFromUserId: req.userId!,
-        });
+    // Auto-copy to followers (only for real account trades)
+    if (accountType === "real") {
+      const followers = await db.select().from(followersTable).where(eq(followersTable.traderId, req.userId!));
+      for (const follower of followers) {
+        const [followerWallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, follower.followerId)).limit(1);
+        if (followerWallet && Number(followerWallet.balance) >= amt) {
+          await db.update(walletsTable).set({ balance: sql`${walletsTable.balance} - ${amt}` }).where(eq(walletsTable.userId, follower.followerId));
+          await db.insert(tradesTable).values({
+            userId: follower.followerId,
+            accountType: "real",
+            ticketNumber: generateTicket(),
+            symbol,
+            direction,
+            amount: String(amt),
+            lotSize: lotSizeNum != null ? String(lotSizeNum) : null,
+            marginUsed: String(marginUsed),
+            entryPrice: String(entryPrice),
+            stopLoss: slNum != null ? String(slNum) : null,
+            takeProfit: tpNum != null ? String(tpNum) : null,
+            status: "open",
+            isCopied: true,
+            copiedFromUserId: req.userId!,
+          });
+        }
       }
     }
 
@@ -192,16 +225,20 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   }
 });
 
-// POST /api/trades/:id/close
-router.post("/:id/close", requireAuth, async (req: AuthRequest, res) => {
+// DELETE /api/trades/:id — close position at market price
+router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
   try {
-    const tradeId = parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
+    const tradeId = Number(req.params.id);
     if (isNaN(tradeId)) {
       res.status(400).json({ error: "Invalid trade ID" });
       return;
     }
 
-    const [trade] = await db.select().from(tradesTable).where(and(eq(tradesTable.id, tradeId), eq(tradesTable.userId, req.userId!))).limit(1);
+    const [trade] = await db
+      .select()
+      .from(tradesTable)
+      .where(and(eq(tradesTable.id, tradeId), eq(tradesTable.userId, req.userId!)))
+      .limit(1);
 
     if (!trade) {
       res.status(404).json({ error: "Trade not found" });
@@ -217,7 +254,6 @@ router.post("/:id/close", requireAuth, async (req: AuthRequest, res) => {
     const entryPrice = Number(trade.entryPrice);
     const amt = Number(trade.amount);
 
-    // Calculate actual P/L based on price movement
     let pl: number;
     if (trade.direction === "buy") {
       pl = amt * ((closePrice - entryPrice) / entryPrice);
@@ -225,9 +261,9 @@ router.post("/:id/close", requireAuth, async (req: AuthRequest, res) => {
       pl = amt * ((entryPrice - closePrice) / entryPrice);
     }
     const plPercent = (pl / amt) * 100;
-    const payout = amt + pl;
+    const payout = Math.max(0, amt + pl);
 
-    // Update trade
+    // Update trade record
     const [updated] = await db.update(tradesTable).set({
       status: "closed",
       closePrice: String(closePrice),
@@ -236,12 +272,12 @@ router.post("/:id/close", requireAuth, async (req: AuthRequest, res) => {
       closedAt: new Date(),
     }).where(eq(tradesTable.id, tradeId)).returning();
 
-    // Credit wallet (return capital + P/L)
-    const safePayout = Math.max(0, payout); // never go below 0
-    await db.update(walletsTable).set({
-      balance: sql`${walletsTable.balance} + ${safePayout}`,
-      totalProfit: sql`${walletsTable.totalProfit} + ${pl}`,
-    }).where(eq(walletsTable.userId, req.userId!));
+    // Credit the correct wallet
+    const walletTable = trade.accountType === "demo" ? demoWalletsTable : walletsTable;
+    await db.update(walletTable).set({
+      balance: sql`${walletTable.balance} + ${payout}`,
+      totalProfit: sql`${walletTable.totalProfit} + ${pl}`,
+    }).where(eq(walletTable.userId, req.userId!));
 
     res.json(formatTrade(updated as unknown as Record<string, unknown>));
   } catch (err) {

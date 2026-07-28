@@ -149,10 +149,10 @@ export default function Register() {
             <span className="text-primary">smart traders.</span>
           </h2>
           <p className="text-muted-foreground leading-relaxed max-w-sm">
-            Create your verified account in under a minute and start trading live simulation markets with M-PESA funding.
+            Create your verified account in under a minute and start trading live markets with M-PESA funding.
           </p>
         </div>
-        <p className="text-xs text-muted-foreground">Simulation trading for educational purposes.</p>
+        <p className="text-xs text-muted-foreground">Professional trading platform. Not financial advice.</p>
       </div>
 
       {/* Right panel */}

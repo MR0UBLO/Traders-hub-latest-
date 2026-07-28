@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Api
   version: 0.1.0
-  description: Big Profits simulation trading platform API
+  description: TradersHub professional trading platform API
 servers:
   - url: /api
     description: Base API path
@@ -27,6 +27,8 @@ tags:
     description: Admin panel
   - name: dashboard
     description: Dashboard summary
+  - name: demo
+    description: Demo account management
 
 paths:
   /healthz:
@@ -114,7 +116,14 @@ paths:
     get:
       operationId: getWallet
       tags: [wallet]
-      summary: Get wallet balance
+      summary: Get wallet balance for the selected account
+      parameters:
+        - name: account
+          in: query
+          schema:
+            type: string
+            enum: [real, demo]
+            default: real
       responses:
         "200":
           description: Wallet info
@@ -128,7 +137,14 @@ paths:
     get:
       operationId: getDashboardSummary
       tags: [dashboard]
-      summary: Get dashboard summary stats
+      summary: Get dashboard summary stats for the selected account
+      parameters:
+        - name: account
+          in: query
+          schema:
+            type: string
+            enum: [real, demo]
+            default: real
       responses:
         "200":
           description: Dashboard summary
@@ -142,7 +158,7 @@ paths:
     get:
       operationId: getMarketPrices
       tags: [market]
-      summary: Get current simulated market prices
+      summary: Get current live market prices
       responses:
         "200":
           description: Market prices
@@ -153,33 +169,19 @@ paths:
                 items:
                   $ref: "#/components/schemas/MarketPrice"
 
-  /market/prices/{symbol}/history:
-    get:
-      operationId: getPriceHistory
-      tags: [market]
-      summary: Get price history for a symbol
-      parameters:
-        - name: symbol
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Price history
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/PricePoint"
-
   # TRADES
   /trades:
     get:
       operationId: getTrades
       tags: [trades]
-      summary: Get all trades for current user
+      summary: Get all trades for the current user and selected account
+      parameters:
+        - name: account
+          in: query
+          schema:
+            type: string
+            enum: [real, demo]
+            default: real
       responses:
         "200":
           description: List of trades
@@ -206,15 +208,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Trade"
+        "400":
+          description: Validation error or insufficient balance
 
   /trades/open:
     get:
       operationId: getOpenTrades
       tags: [trades]
-      summary: Get open trades
+      summary: Get all open positions for the current user and selected account
+      parameters:
+        - name: account
+          in: query
+          schema:
+            type: string
+            enum: [real, demo]
+            default: real
       responses:
         "200":
-          description: Open trades
+          description: List of open trades with live P/L
           content:
             application/json:
               schema:
@@ -222,11 +233,11 @@ paths:
                 items:
                   $ref: "#/components/schemas/Trade"
 
-  /trades/{id}/close:
-    post:
+  /trades/{id}:
+    delete:
       operationId: closeTrade
       tags: [trades]
-      summary: Close a trade
+      summary: Close an open position at market price
       parameters:
         - name: id
           in: path
@@ -240,16 +251,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Trade"
+        "404":
+          description: Trade not found
 
   # DEPOSITS
   /deposits:
     get:
       operationId: getDeposits
       tags: [wallet]
-      summary: Get deposit history
+      summary: Get deposit history for the selected account
+      parameters:
+        - name: account
+          in: query
+          schema:
+            type: string
+            enum: [real, demo]
+            default: real
       responses:
         "200":
-          description: Deposit list
+          description: Deposit history
           content:
             application/json:
               schema:
@@ -257,12 +277,26 @@ paths:
                 items:
                   $ref: "#/components/schemas/Deposit"
 
-  # M-PESA
-  /mpesa/stkpush:
+  # DEMO ACCOUNT
+  /demo/reset:
     post:
-      operationId: initiateStkPush
+      operationId: resetDemo
+      tags: [demo]
+      summary: Reset the demo account balance to $10,000
+      responses:
+        "200":
+          description: Demo account reset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Wallet"
+
+  # M-PESA
+  /mpesa/initiate:
+    post:
+      operationId: initiateMpesa
       tags: [mpesa]
-      summary: Initiate M-PESA STK Push
+      summary: Initiate M-PESA STK push
       requestBody:
         required: true
         content:
@@ -271,19 +305,36 @@ paths:
               $ref: "#/components/schemas/StkPushInput"
       responses:
         "200":
-          description: STK Push initiated
+          description: STK push initiated
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/StkPushResponse"
-        "400":
-          description: Invalid request
+
+  /mpesa/status/{checkoutRequestId}:
+    get:
+      operationId: getMpesaStatus
+      tags: [mpesa]
+      summary: Poll M-PESA deposit status
+      parameters:
+        - name: checkoutRequestId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deposit status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deposit"
 
   /mpesa/callback:
     post:
       operationId: mpesaCallback
       tags: [mpesa]
-      summary: M-PESA payment callback
+      summary: M-PESA payment callback (Safaricom webhook)
       requestBody:
         required: true
         content:
@@ -299,10 +350,10 @@ paths:
     get:
       operationId: getLeaderboard
       tags: [leaderboard]
-      summary: Get leaderboard rankings
+      summary: Get top traders leaderboard
       responses:
         "200":
-          description: Leaderboard
+          description: Leaderboard entries
           content:
             application/json:
               schema:
@@ -311,26 +362,11 @@ paths:
                   $ref: "#/components/schemas/LeaderboardEntry"
 
   # COPY TRADING
-  /copy-trading/top-traders:
-    get:
-      operationId: getTopTraders
-      tags: [copy-trading]
-      summary: Get top traders list
-      responses:
-        "200":
-          description: Top traders
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/TopTrader"
-
   /copy-trading/follow:
     post:
       operationId: followTrader
       tags: [copy-trading]
-      summary: Follow a trader
+      summary: Follow a trader for copy trading
       requestBody:
         required: true
         content:
@@ -339,47 +375,30 @@ paths:
               $ref: "#/components/schemas/FollowInput"
       responses:
         "200":
-          description: Following trader
+          description: Now following
 
-  /copy-trading/unfollow:
-    post:
-      operationId: unfollowTrader
-      tags: [copy-trading]
-      summary: Unfollow a trader
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FollowInput"
-      responses:
-        "200":
-          description: Unfollowed trader
-
-  /copy-trading/following:
+  # ADMIN
+  /admin/stats:
     get:
-      operationId: getFollowing
-      tags: [copy-trading]
-      summary: Get who current user is following
+      operationId: getAdminStats
+      tags: [admin]
+      summary: Get platform statistics (admin only)
       responses:
         "200":
-          description: Following list
+          description: Platform stats
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/TopTrader"
+                $ref: "#/components/schemas/AdminStats"
 
-  # ADMIN
   /admin/users:
     get:
-      operationId: adminGetUsers
+      operationId: getAdminUsers
       tags: [admin]
-      summary: Admin - list all users
+      summary: Get all users (admin only)
       responses:
         "200":
-          description: All users
+          description: List of users
           content:
             application/json:
               schema:
@@ -389,9 +408,9 @@ paths:
 
   /admin/users/{id}/balance:
     patch:
-      operationId: adminAdjustBalance
+      operationId: adjustBalance
       tags: [admin]
-      summary: Admin - adjust user balance
+      summary: Adjust user balance (admin only)
       parameters:
         - name: id
           in: path
@@ -410,12 +429,12 @@ paths:
 
   /admin/deposits:
     get:
-      operationId: adminGetDeposits
+      operationId: getAdminDeposits
       tags: [admin]
-      summary: Admin - list all deposits
+      summary: Get all deposits (admin only)
       responses:
         "200":
-          description: All deposits
+          description: List of deposits
           content:
             application/json:
               schema:
@@ -425,12 +444,12 @@ paths:
 
   /admin/trades:
     get:
-      operationId: adminGetTrades
+      operationId: getAdminTrades
       tags: [admin]
-      summary: Admin - list all trades
+      summary: Get all trades (admin only)
       responses:
         "200":
-          description: All trades
+          description: List of trades
           content:
             application/json:
               schema:
@@ -438,38 +457,25 @@ paths:
                 items:
                   $ref: "#/components/schemas/Trade"
 
-  /admin/stats:
-    get:
-      operationId: adminGetStats
-      tags: [admin]
-      summary: Admin - platform statistics
-      responses:
-        "200":
-          description: Platform stats
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminStats"
-
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
-    # AUTH
     RegisterInput:
       type: object
       required: [email, password, name]
       properties:
         email:
           type: string
+          format: email
         password:
           type: string
+          minLength: 6
         name:
           type: string
 
@@ -479,21 +485,31 @@ components:
       properties:
         email:
           type: string
+          format: email
         password:
           type: string
 
     AuthResponse:
       type: object
-      required: [user, token]
       properties:
+        token:
+          type: string
         user:
           $ref: "#/components/schemas/User"
-        token:
+        userId:
+          type: integer
+        requiresVerification:
+          type: boolean
+        emailSent:
+          type: boolean
+        devOtp:
+          type: string
+        message:
           type: string
 
     User:
       type: object
-      required: [id, email, name, createdAt, isAdmin]
+      required: [id, email, name, createdAt]
       properties:
         id:
           type: integer
@@ -506,7 +522,6 @@ components:
         isAdmin:
           type: boolean
 
-    # WALLET
     Wallet:
       type: object
       required: [id, userId, balance, totalDeposited, totalProfit]
@@ -521,8 +536,10 @@ components:
           type: number
         totalProfit:
           type: number
+        accountType:
+          type: string
+          enum: [real, demo]
 
-    # DASHBOARD
     DashboardSummary:
       type: object
       required: [balance, totalProfit, openTrades, winRate, totalTrades, totalDeposited]
@@ -539,11 +556,13 @@ components:
           type: integer
         totalDeposited:
           type: number
+        accountType:
+          type: string
+          enum: [real, demo]
 
-    # MARKET
     MarketPrice:
       type: object
-      required: [symbol, bid, ask, spread, change24h, changePercent24h]
+      required: [symbol, bid, ask, changePercent24h]
       properties:
         symbol:
           type: string
@@ -551,31 +570,9 @@ components:
           type: number
         ask:
           type: number
-        spread:
-          type: number
-        change24h:
-          type: number
         changePercent24h:
           type: number
 
-    PricePoint:
-      type: object
-      required: [timestamp, price, open, high, low, close]
-      properties:
-        timestamp:
-          type: string
-        price:
-          type: number
-        open:
-          type: number
-        high:
-          type: number
-        low:
-          type: number
-        close:
-          type: number
-
-    # TRADES
     Trade:
       type: object
       required: [id, userId, symbol, direction, amount, entryPrice, status, createdAt]
@@ -584,32 +581,58 @@ components:
           type: integer
         userId:
           type: integer
+        accountType:
+          type: string
+          enum: [real, demo]
+        ticketNumber:
+          type: string
+          nullable: true
         symbol:
           type: string
         direction:
           type: string
+          enum: [buy, sell]
         amount:
           type: number
+        lotSize:
+          type: number
+          nullable: true
+        marginUsed:
+          type: number
+          nullable: true
         entryPrice:
           type: number
         closePrice:
-          type: ["number", "null"]
+          type: number
+          nullable: true
+        stopLoss:
+          type: number
+          nullable: true
+        takeProfit:
+          type: number
+          nullable: true
         profitLoss:
-          type: ["number", "null"]
+          type: number
+          nullable: true
         profitLossPercent:
-          type: ["number", "null"]
+          type: number
+          nullable: true
         status:
           type: string
+          enum: [open, closed]
         isCopied:
           type: boolean
         copiedFromUserId:
-          type: ["integer", "null"]
+          type: integer
+          nullable: true
         createdAt:
           type: string
         closedAt:
-          type: ["string", "null"]
+          type: string
+          nullable: true
         userName:
-          type: ["string", "null"]
+          type: string
+          nullable: true
 
     TradeInput:
       type: object
@@ -619,10 +642,20 @@ components:
           type: string
         direction:
           type: string
+          enum: [buy, sell]
         amount:
           type: number
+        lotSize:
+          type: number
+        stopLoss:
+          type: number
+        takeProfit:
+          type: number
+        accountType:
+          type: string
+          enum: [real, demo]
+          default: real
 
-    # DEPOSITS
     Deposit:
       type: object
       required: [id, userId, amount, status, phone, createdAt]
@@ -631,6 +664,9 @@ components:
           type: integer
         userId:
           type: integer
+        accountType:
+          type: string
+          enum: [real, demo]
         amount:
           type: number
         status:
@@ -638,15 +674,63 @@ components:
         phone:
           type: string
         mpesaReceiptNumber:
-          type: ["string", "null"]
+          type: string
+          nullable: true
         checkoutRequestId:
-          type: ["string", "null"]
+          type: string
+          nullable: true
         createdAt:
           type: string
         userName:
-          type: ["string", "null"]
+          type: string
+          nullable: true
 
-    # M-PESA
+    PricePoint:
+      type: object
+      required: [time, value]
+      properties:
+        time:
+          type: integer
+        value:
+          type: number
+
+    TopTrader:
+      type: object
+      required: [userId, name, totalProfit, winRate, totalTrades]
+      properties:
+        userId:
+          type: integer
+        name:
+          type: string
+        totalProfit:
+          type: number
+        winRate:
+          type: number
+        totalTrades:
+          type: integer
+
+    LeaderboardEntry:
+      type: object
+      required: [userId, name, totalProfit, winRate, totalTrades]
+      properties:
+        userId:
+          type: integer
+        name:
+          type: string
+        totalProfit:
+          type: number
+        winRate:
+          type: number
+        totalTrades:
+          type: integer
+
+    FollowInput:
+      type: object
+      required: [traderId]
+      properties:
+        traderId:
+          type: integer
+
     StkPushInput:
       type: object
       required: [phone, amount]
@@ -658,78 +742,38 @@ components:
 
     StkPushResponse:
       type: object
-      required: [success, message, checkoutRequestId]
       properties:
-        success:
-          type: boolean
-        message:
-          type: string
         checkoutRequestId:
+          type: string
+        merchantRequestId:
+          type: string
+        responseCode:
+          type: string
+        customerMessage:
           type: string
 
     MpesaCallbackInput:
       type: object
-      required: [Body]
       properties:
         Body:
           type: object
           properties:
             stkCallback:
-              type: object
-              properties:
-                MerchantRequestID:
-                  type: string
-                CheckoutRequestID:
-                  type: string
-                ResultCode:
-                  type: integer
-                ResultDesc:
-                  type: string
+              $ref: "#/components/schemas/MpesaCallbackInputBodyStkCallback"
 
-    # LEADERBOARD
-    LeaderboardEntry:
+    MpesaCallbackInputBodyStkCallback:
       type: object
-      required: [rank, userId, name, totalProfit, winRate, totalTrades]
       properties:
-        rank:
-          type: integer
-        userId:
-          type: integer
-        name:
+        MerchantRequestID:
           type: string
-        totalProfit:
-          type: number
-        winRate:
-          type: number
-        totalTrades:
-          type: integer
-
-    # COPY TRADING
-    TopTrader:
-      type: object
-      required: [id, name, totalProfit, winRate, totalTrades, followers]
-      properties:
-        id:
-          type: integer
-        name:
+        CheckoutRequestID:
           type: string
-        totalProfit:
-          type: number
-        winRate:
-          type: number
-        totalTrades:
+        ResultCode:
           type: integer
-        followers:
-          type: integer
-        isFollowing:
-          type: boolean
-
-    FollowInput:
-      type: object
-      required: [traderId]
-      properties:
-        traderId:
-          type: integer
+        ResultDesc:
+          type: string
+        CallbackMetadata:
+          type: object
 
     # ADMIN
     AdminUser:

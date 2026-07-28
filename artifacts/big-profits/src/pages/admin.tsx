@@ -1,10 +1,10 @@
 import { 
-  useAdminGetStats, 
-  useAdminGetUsers, 
-  useAdminGetDeposits, 
-  useAdminGetTrades,
-  useAdminAdjustBalance,
-  getAdminGetUsersQueryKey
+  useGetAdminStats, 
+  useGetAdminUsers, 
+  useGetAdminDeposits, 
+  useGetAdminTrades,
+  useAdjustBalance,
+  getGetAdminUsersQueryKey
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,12 +20,12 @@ import { useToast } from "@/hooks/use-toast";
 import { ShieldAlert, Users, CreditCard, Activity, DollarSign } from "lucide-react";
 
 export default function Admin() {
-  const { data: stats } = useAdminGetStats();
-  const { data: users } = useAdminGetUsers();
-  const { data: deposits } = useAdminGetDeposits();
-  const { data: trades } = useAdminGetTrades();
+  const { data: stats } = useGetAdminStats();
+  const { data: users } = useGetAdminUsers();
+  const { data: deposits } = useGetAdminDeposits();
+  const { data: trades } = useGetAdminTrades();
   
-  const adjustBalance = useAdminAdjustBalance();
+  const adjustBalance = useAdjustBalance();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -47,7 +47,7 @@ export default function Admin() {
         setIsDialogOpen(false);
         setNewBalance("");
         setReason("");
-        queryClient.invalidateQueries({ queryKey: getAdminGetUsersQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetAdminUsersQueryKey() });
       },
       onError: (err: any) => {
         toast({ title: "Update failed", description: err.message, variant: "destructive" });

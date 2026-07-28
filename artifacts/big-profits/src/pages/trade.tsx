@@ -28,7 +28,7 @@ import {
   CandlestickSeries, HistogramSeries, LineSeries, AreaSeries, Time,
 } from "lightweight-charts";
 import { format } from "date-fns";
-import { useAccountStore, type DemoTrade } from "@/store/account-store";
+import { useAccountStore } from "@/store/account-store";
 
 /* ─── Symbol config ──────────────────────────────────────────────────── */
 const SYMBOL_COLORS: Record<string, string> = {
@@ -510,7 +510,7 @@ function PnlAnalytics({ trades }: { trades: any[] }) {
 
 /* ─── Main Trade Page ────────────────────────────────────────────────── */
 export default function Trade() {
-  const { mode, demoBalance, demoTrades, openDemoTrade, closeDemoTrade } = useAccountStore();
+  const { mode } = useAccountStore();
   const isDemo = mode === "demo";
 
   const [symbol,    setSymbol]    = useState("BTCUSD");
@@ -533,9 +533,9 @@ export default function Trade() {
   const queryClient = useQueryClient();
 
   const { data: prices } = useGetMarketPrices({ query: { queryKey: [], refetchInterval: 2000 } });
-  const { data: openTradesReal }  = useGetOpenTrades({ query: { queryKey: [], refetchInterval: 3000, enabled: !isDemo } });
-  const { data: allTradesReal }   = useGetTrades({ query: { queryKey: [], refetchInterval: 5000, enabled: !isDemo } });
-  const { data: wallet }          = useGetWallet({ query: { queryKey: [], refetchInterval: 5000, enabled: !isDemo } });
+  const { data: openTrades }      = useGetOpenTrades({ account: mode }, { query: { queryKey: [], refetchInterval: 3000 } });
+  const { data: allTrades }       = useGetTrades({ account: mode }, { query: { queryKey: [], refetchInterval: 5000 } });
+  const { data: wallet }          = useGetWallet({ account: mode }, { query: { queryKey: [], refetchInterval: 5000 } });
   const createTrade = useCreateTrade();
   const closeTrade  = useCloseTrade();
 
@@ -546,28 +546,9 @@ export default function Trade() {
   const swap         = n(amount) * 0.00002;
   const margin       = n(amount) * 0.01;
 
-  const demoOpenTrades   = useMemo(() => demoTrades.filter((t) => t.status === "open"),   [demoTrades]);
-  const demoClosedTrades = useMemo(() => demoTrades.filter((t) => t.status === "closed"), [demoTrades]);
-  const realClosedTrades = useMemo(() => (allTradesReal ?? []).filter((t: any) => t.status === "closed"), [allTradesReal]);
-
-  const openTrades   = isDemo ? demoOpenTrades   : (openTradesReal ?? []);
-  const closedTrades = isDemo ? demoClosedTrades : realClosedTrades;
-
-  const totalFloatPL = useMemo(() => {
-    if (isDemo) {
-      return demoOpenTrades.reduce((sum, t) => {
-        const cp = prices?.find((p: any) => p.symbol === t.symbol);
-        if (!cp) return sum + (t.profitLoss ?? 0);
-        const cur = t.direction === "buy" ? n(cp.bid) : n(cp.ask);
-        return sum + (t.direction === "buy"
-          ? t.amount * ((cur - t.entryPrice) / t.entryPrice)
-          : t.amount * ((t.entryPrice - cur) / t.entryPrice));
-      }, 0);
-    }
-    return (openTradesReal ?? []).reduce((sum: number, t: any) => sum + n(t.profitLoss), 0);
-  }, [isDemo, demoOpenTrades, openTradesReal, prices]);
-
-  const balance = isDemo ? demoBalance : n(wallet?.balance);
+  const closedTrades = useMemo(() => (allTrades ?? []).filter((t: any) => t.status === "closed"), [allTrades]);
+  const totalFloatPL = useMemo(() => (openTrades ?? []).reduce((sum: number, t: any) => sum + n(t.profitLoss), 0), [openTrades]);
+  const balance = n(wallet?.balance);
 
   /* Auto-fill SL/TP */
   useEffect(() => {
@@ -591,27 +572,17 @@ export default function Trade() {
     const tpNum = takeProfit ? Number(takeProfit) : null;
     const entryPrice = direction === "buy" ? n(currentPrice.ask) : n(currentPrice.bid);
 
-    if (isDemo) {
-      if (numAmt > demoBalance) { toast({ title: "Insufficient demo balance", variant: "destructive" }); return; }
-      const trade = openDemoTrade({ symbol, direction, amount: numAmt, lotSize: numLot, entryPrice, stopLoss: slNum, takeProfit: tpNum });
-      if (trade) {
-        toast({ title: "✓ Demo trade opened", description: `${direction.toUpperCase()} ${symbol} — $${numAmt.toLocaleString()} USD` });
-        setActiveTab("positions");
-      }
-      return;
-    }
-
-    const payload: any = { symbol, direction, amount: numAmt, lotSize: numLot };
+    const payload: any = { symbol, direction, amount: numAmt, lotSize: numLot, accountType: mode };
     if (slNum != null) payload.stopLoss = slNum;
     if (tpNum != null) payload.takeProfit = tpNum;
 
     createTrade.mutate({ data: payload }, {
       onSuccess: () => {
         toast({ title: "✓ Trade opened", description: `${direction.toUpperCase()} ${symbol} — $${numAmt.toLocaleString()} USD` });
-        queryClient.invalidateQueries({ queryKey: getGetOpenTradesQueryKey() });
-        queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-        queryClient.invalidateQueries({ queryKey: getGetTradesQueryKey() });
-        queryClient.invalidateQueries({ queryKey: getGetWalletQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetOpenTradesQueryKey({ account: mode }) });
+        queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey({ account: mode }) });
+        queryClient.invalidateQueries({ queryKey: getGetTradesQueryKey({ account: mode }) });
+        queryClient.invalidateQueries({ queryKey: getGetWalletQueryKey({ account: mode }) });
         setActiveTab("positions");
       },
       onError: (err: any) => {
@@ -622,26 +593,14 @@ export default function Trade() {
 
   /* Close trade */
   const handleClose = (id: number) => {
-    if (isDemo) {
-      const trade = demoTrades.find((t) => t.id === id);
-      if (!trade) return;
-      const cp = prices?.find((p: any) => p.symbol === trade.symbol);
-      const closePrice = cp ? (trade.direction === "buy" ? n(cp.bid) : n(cp.ask)) : trade.entryPrice;
-      const closed = closeDemoTrade(id, closePrice);
-      if (closed) {
-        const pl = closed.profitLoss ?? 0;
-        toast({ title: "✓ Demo trade closed", description: `P/L: ${pl >= 0 ? "+" : ""}$${(Math.abs(pl)/130).toFixed(2)} USD` });
-      }
-      return;
-    }
     closeTrade.mutate({ id }, {
       onSuccess: (data: any) => {
         const pl = data?.profitLoss;
         toast({ title: "✓ Trade closed", description: pl != null ? `P/L: ${n(pl) >= 0 ? "+" : ""}$${(Math.abs(n(pl))/130).toFixed(2)} USD` : "Position closed" });
-        queryClient.invalidateQueries({ queryKey: getGetOpenTradesQueryKey() });
-        queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-        queryClient.invalidateQueries({ queryKey: getGetTradesQueryKey() });
-        queryClient.invalidateQueries({ queryKey: getGetWalletQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetOpenTradesQueryKey({ account: mode }) });
+        queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey({ account: mode }) });
+        queryClient.invalidateQueries({ queryKey: getGetTradesQueryKey({ account: mode }) });
+        queryClient.invalidateQueries({ queryKey: getGetWalletQueryKey({ account: mode }) });
       },
       onError: (err: any) => {
         toast({ title: "Close Failed", description: err?.data?.error || err?.message || "Close failed", variant: "destructive" });
@@ -868,7 +827,7 @@ export default function Trade() {
                 </div>
               ))}
               <div className="flex justify-between border-t border-border/40 pt-1.5">
-                <span className="text-muted-foreground">{isDemo ? "Demo Bal." : "Balance"}</span>
+                <span className="text-muted-foreground">Balance</span>
                 <span className="font-mono font-semibold">{fmtKes(balance)} USD</span>
               </div>
               {openTrades.length > 0 && (
@@ -888,10 +847,10 @@ export default function Trade() {
             {/* Execute button */}
             <Button
               onClick={handleOpen}
-              disabled={!isDemo && createTrade.isPending}
+              disabled={createTrade.isPending}
               className={`w-full h-11 font-bold text-sm ${direction === "buy" ? "bg-green-500 hover:bg-green-600" : "bg-red-500 hover:bg-red-600"} text-white shadow-lg`}
             >
-              {(!isDemo && createTrade.isPending) ? "Processing…" : `${direction === "buy" ? "Buy" : "Sell"} ${symbol}`}
+              {createTrade.isPending ? "Processing…" : `${direction === "buy" ? "Buy" : "Sell"} ${symbol}`}
             </Button>
           </motion.div>
         </div>
@@ -969,7 +928,7 @@ export default function Trade() {
                             >{floatPL >= 0 ? "+" : ""}{fmtKes(floatPL)} USD</motion.span>
                           </TableCell>
                           <TableCell className="text-right">
-                            <Button size="sm" variant="outline" onClick={() => handleClose(trade.id)} disabled={!isDemo && closeTrade.isPending}
+                            <Button size="sm" variant="outline" onClick={() => handleClose(trade.id)} disabled={closeTrade.isPending}
                               className="h-6 text-xs gap-1 border-border hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30"
                             ><X className="w-3 h-3" /> Close</Button>
                           </TableCell>

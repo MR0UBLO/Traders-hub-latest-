@@ -1,6 +1,6 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { db, usersTable, walletsTable } from "@workspace/db";
+import { db, usersTable, walletsTable, demoWalletsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAuth, signToken, type AuthRequest } from "../middlewares/auth.js";
 import { logger } from "../lib/logger.js";
@@ -42,7 +42,11 @@ router.post("/register", async (req, res) => {
       .values({ email, passwordHash, name, otpCode, otpExpiresAt, emailVerified: false })
       .returning();
 
-    await db.insert(walletsTable).values({ userId: user.id });
+    // Create real wallet (balance = 0) and demo wallet (balance = 10,000)
+    await Promise.all([
+      db.insert(walletsTable).values({ userId: user.id }),
+      db.insert(demoWalletsTable).values({ userId: user.id }),
+    ]);
 
     const emailSent = EMAIL_ENABLED ? await sendOtpEmail(email, name, otpCode) : false;
     logger.info({ email, emailSent }, "Registration OTP");
@@ -129,13 +133,7 @@ router.post("/resend-otp", async (req, res) => {
     await db.update(usersTable).set({ otpCode, otpExpiresAt }).where(eq(usersTable.id, user.id));
 
     const emailSent = EMAIL_ENABLED ? await sendOtpEmail(user.email, user.name, otpCode) : false;
-    res.json({
-      emailSent,
-      ...(!emailSent && { devOtp: otpCode }),
-      message: emailSent
-        ? "New verification code sent to your email."
-        : "New verification code generated. Use the code shown below.",
-    });
+    res.json({ success: true, emailSent, ...(!emailSent && { devOtp: otpCode }) });
   } catch (err) {
     logger.error({ err }, "Resend OTP error");
     res.status(500).json({ error: "Internal server error" });
@@ -147,7 +145,7 @@ router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) {
-      res.status(400).json({ error: "Email and password required" });
+      res.status(400).json({ error: "email and password are required" });
       return;
     }
 
@@ -177,6 +175,16 @@ router.post("/login", async (req, res) => {
         ...(!emailSent && { devOtp: otpCode }),
       });
       return;
+    }
+
+    // Ensure both wallets exist (for users registered before this update)
+    const [realWallet] = await db.select().from(walletsTable).where(eq(walletsTable.userId, user.id)).limit(1);
+    if (!realWallet) {
+      await db.insert(walletsTable).values({ userId: user.id });
+    }
+    const [demoWallet] = await db.select().from(demoWalletsTable).where(eq(demoWalletsTable.userId, user.id)).limit(1);
+    if (!demoWallet) {
+      await db.insert(demoWalletsTable).values({ userId: user.id });
     }
 
     const token = signToken(user.id, user.isAdmin);

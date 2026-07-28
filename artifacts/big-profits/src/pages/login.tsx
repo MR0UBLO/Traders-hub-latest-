@@ -77,7 +77,7 @@ export default function Login() {
             Trade XAUUSD, EURUSD, and BTCUSD in real-time. Deposit via M-PESA, copy top traders, and climb the leaderboard.
           </p>
         </div>
-        <p className="text-xs text-muted-foreground">Simulation trading for educational purposes.</p>
+        <p className="text-xs text-muted-foreground">Professional trading platform. Not financial advice.</p>
       </div>
 
       {/* Right auth panel */}

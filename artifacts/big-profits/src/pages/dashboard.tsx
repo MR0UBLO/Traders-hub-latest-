@@ -1,4 +1,5 @@
 import { useGetDashboardSummary, useGetTrades, useGetMarketPrices } from "@workspace/api-client-react";
+import { useAccountStore } from "@/store/account-store";
 import { motion } from "framer-motion";
 import { format } from "date-fns";
 import {
@@ -60,8 +61,9 @@ const AI_INSIGHTS = [
 ];
 
 export default function Dashboard() {
-  const { data: summary, isLoading: loadingSummary } = useGetDashboardSummary();
-  const { data: trades, isLoading: loadingTrades } = useGetTrades();
+  const { mode } = useAccountStore();
+  const { data: summary, isLoading: loadingSummary } = useGetDashboardSummary({ account: mode }, { query: { queryKey: [] } });
+  const { data: trades, isLoading: loadingTrades } = useGetTrades({ account: mode }, { query: { queryKey: [] } });
   const { data: prices } = useGetMarketPrices({ query: { queryKey: [], refetchInterval: 5000 } });
 
   const recentTrades = trades?.slice(0, 6) || [];

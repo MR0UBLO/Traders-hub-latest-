@@ -5,10 +5,13 @@ import { z } from "zod/v4";
 export const tradesTable = pgTable("trades", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull(),
+  accountType: text("account_type").notNull().default("real"), // 'real' | 'demo'
+  ticketNumber: text("ticket_number"),
   symbol: text("symbol").notNull(),
   direction: text("direction").notNull(), // 'buy' | 'sell'
   amount: numeric("amount", { precision: 18, scale: 4 }).notNull(),
   lotSize: numeric("lot_size", { precision: 18, scale: 4 }),
+  marginUsed: numeric("margin_used", { precision: 18, scale: 4 }),
   entryPrice: numeric("entry_price", { precision: 18, scale: 6 }).notNull(),
   closePrice: numeric("close_price", { precision: 18, scale: 6 }),
   stopLoss: numeric("stop_loss", { precision: 18, scale: 6 }),

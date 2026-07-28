@@ -5,6 +5,7 @@ import { z } from "zod/v4";
 export const depositsTable = pgTable("deposits", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull(),
+  accountType: text("account_type").notNull().default("real"), // 'real' | 'demo'
   amount: numeric("amount", { precision: 18, scale: 4 }).notNull(),
   status: text("status").notNull().default("pending"), // 'pending' | 'completed' | 'failed'
   phone: text("phone").notNull(),

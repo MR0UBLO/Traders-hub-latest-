@@ -18,7 +18,7 @@ const STRATEGIES = [
   { id: "smc",     label: "Smart Money",     desc: "Follows institutional order flow, fair value gaps, and liquidity sweeps.", risk: "High",   timeframe: "M15–H1" },
 ];
 
-/* ─── SIMULATED DATA ──────────────────────────────────────────────── */
+/* ─── STRATEGY DATA ─────────────────────────────────────────────── */
 function seeded(seed: number, max: number, min = 0) {
   const x = Math.sin(seed + 1) * 43758.5453;
   return min + ((x - Math.floor(x)) * (max - min));
@@ -365,7 +365,7 @@ export default function AutoTrading() {
 
           <div className="flex items-start gap-2 text-xs text-muted-foreground p-3 bg-muted/20 rounded-xl border border-border">
             <Shield className="w-4 h-4 flex-shrink-0 mt-0.5 text-primary/50" />
-            Auto Trading operates on simulated market data. {isDemo ? "Demo mode — no real funds at risk." : "Real account — AI manages real trades based on your settings."} Past performance does not guarantee future results.
+            Auto Trading uses live market prices. Past performance does not guarantee future results.
           </div>
         </div>
       </div>

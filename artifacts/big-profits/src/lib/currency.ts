@@ -1,4 +1,4 @@
-export const USD_RATE = 130; // 1 USD = 130 KES (fixed simulation rate)
+export const USD_RATE = 130; // 1 USD = 130 KES (approximate rate)
 
 export const kesToUsd = (kes: number) => kes / USD_RATE;
 export const usdToKes = (usd: number) => usd * USD_RATE;

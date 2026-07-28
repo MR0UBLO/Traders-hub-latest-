@@ -9,25 +9,25 @@ import { useGetWallet } from "@workspace/api-client-react";
 import { format } from "date-fns";
 
 /* ─── PAYMENT METHODS ────────────────────────────────────────────── */
-type WMethod = { id: string; label: string; logo: string; color: string; min: number; max: number; fee: string; time: string; currency: string; type: string; sim: boolean };
+type WMethod = { id: string; label: string; logo: string; color: string; min: number; max: number; fee: string; time: string; currency: string; type: string };
 
 const USD_RATE = 130; // 1 USD = 130 KES
 
 const WMETHODS: WMethod[] = [
-  { id: "mpesa",    label: "M-PESA",         logo: "M",  color: "#00a651", min: 10,  max: 1000, fee: "Free",       time: "Up to 24hrs", currency: "USD", type: "mobile", sim: false },
-  { id: "airtel",   label: "Airtel Money",   logo: "A",  color: "#e40000", min: 10,  max: 1000, fee: "Free",       time: "Up to 24hrs", currency: "USD", type: "mobile", sim: true },
-  { id: "visa",     label: "Visa",           logo: "V",  color: "#1a1f71", min: 10,  max: 5000, fee: "1.5%",       time: "3-5 days",    currency: "USD", type: "card",    sim: true },
-  { id: "master",   label: "Mastercard",     logo: "MC", color: "#eb001b", min: 10,  max: 5000, fee: "1.5%",       time: "3-5 days",    currency: "USD", type: "card",    sim: true },
-  { id: "bank",     label: "Bank Transfer",  logo: "B",  color: "#2563eb", min: 10,  max: 9999, fee: "Free",       time: "2-5 days",    currency: "USD", type: "bank",    sim: true },
-  { id: "paypal",   label: "PayPal",         logo: "PP", color: "#003087", min: 10,  max: 1000, fee: "2%",         time: "1-3 days",    currency: "USD", type: "ewallet", sim: true },
-  { id: "skrill",   label: "Skrill",         logo: "SK", color: "#862165", min: 10,  max: 1000, fee: "1%",         time: "1-3 days",    currency: "USD", type: "ewallet", sim: true },
-  { id: "neteller", label: "Neteller",       logo: "NE", color: "#c89e1a", min: 10,  max: 1000, fee: "Free",       time: "Instant",     currency: "USD", type: "ewallet", sim: true },
-  { id: "btc",      label: "Bitcoin (BTC)",  logo: "₿",  color: "#f7931a", min: 10,  max: 9999, fee: "Network fee",time: "10-60min",    currency: "USD", type: "crypto",  sim: true },
-  { id: "eth",      label: "Ethereum (ETH)", logo: "Ξ",  color: "#627eea", min: 10,  max: 9999, fee: "Network fee",time: "5-15min",     currency: "USD", type: "crypto",  sim: true },
-  { id: "usdt",     label: "USDT (TRC20)",   logo: "T",  color: "#26a17b", min: 10,  max: 9999, fee: "Free",       time: "2-5min",      currency: "USD", type: "crypto",  sim: true },
-  { id: "usdc",     label: "USDC",           logo: "U",  color: "#2775ca", min: 10,  max: 9999, fee: "Free",       time: "2-5min",      currency: "USD", type: "crypto",  sim: true },
-  { id: "ltc",      label: "Litecoin (LTC)", logo: "Ł",  color: "#a6a9aa", min: 10,  max: 9999, fee: "Network fee",time: "5-10min",     currency: "USD", type: "crypto",  sim: true },
-  { id: "sol",      label: "Solana (SOL)",   logo: "◎",  color: "#9945ff", min: 10,  max: 9999, fee: "Free",       time: "Under 1min",  currency: "USD", type: "crypto",  sim: true },
+  { id: "mpesa",    label: "M-PESA",         logo: "M",  color: "#00a651", min: 10,  max: 1000, fee: "Free",       time: "Up to 24hrs", currency: "USD", type: "mobile" },
+  { id: "airtel",   label: "Airtel Money",   logo: "A",  color: "#e40000", min: 10,  max: 1000, fee: "Free",       time: "Up to 24hrs", currency: "USD", type: "mobile" },
+  { id: "visa",     label: "Visa",           logo: "V",  color: "#1a1f71", min: 10,  max: 5000, fee: "1.5%",       time: "3-5 days",    currency: "USD", type: "card"   },
+  { id: "master",   label: "Mastercard",     logo: "MC", color: "#eb001b", min: 10,  max: 5000, fee: "1.5%",       time: "3-5 days",    currency: "USD", type: "card"   },
+  { id: "bank",     label: "Bank Transfer",  logo: "B",  color: "#2563eb", min: 10,  max: 9999, fee: "Free",       time: "2-5 days",    currency: "USD", type: "bank"   },
+  { id: "paypal",   label: "PayPal",         logo: "PP", color: "#003087", min: 10,  max: 1000, fee: "2%",         time: "1-3 days",    currency: "USD", type: "ewallet"},
+  { id: "skrill",   label: "Skrill",         logo: "SK", color: "#862165", min: 10,  max: 1000, fee: "1%",         time: "1-3 days",    currency: "USD", type: "ewallet"},
+  { id: "neteller", label: "Neteller",       logo: "NE", color: "#c89e1a", min: 10,  max: 1000, fee: "Free",       time: "Instant",     currency: "USD", type: "ewallet"},
+  { id: "btc",      label: "Bitcoin (BTC)",  logo: "₿",  color: "#f7931a", min: 10,  max: 9999, fee: "Network fee",time: "10-60min",    currency: "USD", type: "crypto" },
+  { id: "eth",      label: "Ethereum (ETH)", logo: "Ξ",  color: "#627eea", min: 10,  max: 9999, fee: "Network fee",time: "5-15min",     currency: "USD", type: "crypto" },
+  { id: "usdt",     label: "USDT (TRC20)",   logo: "T",  color: "#26a17b", min: 10,  max: 9999, fee: "Free",       time: "2-5min",      currency: "USD", type: "crypto" },
+  { id: "usdc",     label: "USDC",           logo: "U",  color: "#2775ca", min: 10,  max: 9999, fee: "Free",       time: "2-5min",      currency: "USD", type: "crypto" },
+  { id: "ltc",      label: "Litecoin (LTC)", logo: "Ł",  color: "#a6a9aa", min: 10,  max: 9999, fee: "Network fee",time: "5-10min",     currency: "USD", type: "crypto" },
+  { id: "sol",      label: "Solana (SOL)",   logo: "◎",  color: "#9945ff", min: 10,  max: 9999, fee: "Free",       time: "Under 1min",  currency: "USD", type: "crypto" },
 ];
 
 type HistItem = { id: string; method: string; amount: number; currency: string; status: "completed"|"pending"|"cancelled"|"failed"; date: Date; txId: string };
@@ -67,7 +67,6 @@ function MethodCard({ m, selected, onClick }: { m: WMethod; selected: boolean; o
         <p className="text-xs font-semibold leading-tight truncate">{m.label}</p>
         <p className="text-[9px] text-muted-foreground">{m.fee} · {m.time}</p>
       </div>
-      {m.sim && <span className="ml-auto text-[8px] bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 rounded-full px-1 py-0.5 font-bold flex-shrink-0">SIM</span>}
     </button>
   );
 }
@@ -101,7 +100,7 @@ export default function Withdraw() {
     await new Promise(r => setTimeout(r, 1500));
     setIsPending(false);
     setSubmitted(true);
-    toast({ title: "Withdrawal requested!", description: method.sim ? "Simulated withdrawal submitted." : "Your withdrawal is being processed." });
+    toast({ title: "Withdrawal requested!", description: "Your withdrawal is being processed." });
   };
 
   const filteredHistory = HISTORY.filter(h => {
@@ -140,12 +139,6 @@ export default function Withdraw() {
             ))}
           </div>
 
-          {/* Simulation notice */}
-          {method.sim && (
-            <div className="flex items-start gap-2 text-xs text-yellow-400 bg-yellow-500/5 border border-yellow-500/20 rounded-xl p-3">
-              <Info className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" /><span>{method.label} is in <strong>Simulation Mode</strong>. No real withdrawal is processed.</span>
-            </div>
-          )}
 
           {/* Form */}
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="glass-card rounded-2xl p-5">
@@ -157,7 +150,6 @@ export default function Withdraw() {
                   <p className="text-muted-foreground text-sm mt-1"><strong>${Number(amount).toLocaleString()} USD</strong> via {method.label}</p>
                   <p className="text-xs text-muted-foreground mt-1">Processing: {method.time}</p>
                 </div>
-                {method.sim && <p className="text-xs bg-yellow-500/5 border border-yellow-500/20 text-yellow-400 rounded-xl px-3 py-2">Simulation mode — no real funds transferred</p>}
                 <Button onClick={() => { setSubmitted(false); setAmount(""); }} variant="outline" className="w-full">New Withdrawal</Button>
               </div>
             ) : (

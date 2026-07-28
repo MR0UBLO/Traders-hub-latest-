@@ -2,17 +2,17 @@ import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { useAppStore } from "@/store/app-store";
 import { useAccountStore } from "@/store/account-store";
-import { useGetWallet } from "@workspace/api-client-react";
+import { useGetWallet, useResetDemo, getGetWalletQueryKey } from "@workspace/api-client-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard, LineChart, BarChart2, Bot, Wallet,
   ArrowDownToLine, ArrowUpFromLine, Trophy, Settings,
   HelpCircle, Users, LogOut, TrendingUp, Menu, X,
-  Bell, ChevronDown, Shield, RefreshCw, FlaskConical, Cpu,
+  Bell, ChevronDown, Shield, RefreshCw, Cpu,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetWalletQueryKey } from "@workspace/api-client-react";
+import { useToast } from "@/hooks/use-toast";
 
 const NAV_ITEMS_REAL = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -95,16 +95,25 @@ function NavItem({
 }
 
 function AccountSwitcher({ sidebarOpen }: { sidebarOpen: boolean }) {
-  const { mode, setMode, demoBalance, refreshDemoBalance } = useAccountStore();
+  const { mode, setMode } = useAccountStore();
   const isDemo = mode === "demo";
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const resetDemo = useResetDemo();
 
   const handleSwitch = (newMode: "real" | "demo") => {
     setMode(newMode);
   };
 
-  const handleRefreshDemo = (e: React.MouseEvent) => {
+  const handleResetDemo = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    refreshDemoBalance();
+    try {
+      await resetDemo.mutateAsync();
+      queryClient.invalidateQueries({ queryKey: getGetWalletQueryKey({ account: "demo" }) });
+      toast({ title: "Demo account reset", description: "Balance restored to $10,000" });
+    } catch {
+      toast({ title: "Reset failed", variant: "destructive" });
+    }
   };
 
   return (
@@ -136,17 +145,18 @@ function AccountSwitcher({ sidebarOpen }: { sidebarOpen: boolean }) {
               >
                 <div className="bg-amber-500/8 border border-amber-500/20 rounded-xl p-2.5 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-amber-400/70 uppercase tracking-wide font-semibold">Demo Balance</span>
+                    <span className="text-[10px] text-amber-400/70 uppercase tracking-wide font-semibold">Demo Account</span>
                     <span className="flex items-center gap-1 text-[10px] text-amber-400 font-bold px-1.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20">
-                      <FlaskConical className="w-2.5 h-2.5" /> DEMO
+                      DEMO
                     </span>
                   </div>
-                  <p className="font-mono font-bold text-amber-300 text-sm">${demoBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })} USD</p>
                   <button
-                    onClick={handleRefreshDemo}
-                    className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 border border-amber-500/20 transition-colors"
+                    onClick={handleResetDemo}
+                    disabled={resetDemo.isPending}
+                    className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-400 hover:bg-amber-500/25 border border-amber-500/20 transition-colors disabled:opacity-50"
                   >
-                    <RefreshCw className="w-3 h-3" /> Refresh Demo Balance
+                    <RefreshCw className={`w-3 h-3 ${resetDemo.isPending ? "animate-spin" : ""}`} />
+                    Reset Demo Account
                   </button>
                 </div>
               </motion.div>
@@ -172,9 +182,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const { logout, user } = useAuth();
   const [location] = useLocation();
   const { sidebarOpen, toggleSidebar } = useAppStore();
-  const { mode, demoBalance, refreshDemoBalance } = useAccountStore();
+  const { mode } = useAccountStore();
   const isDemo = mode === "demo";
-  const { data: wallet } = useGetWallet({ query: { queryKey: [], refetchInterval: 5000, enabled: !isDemo } });
+  const { data: wallet } = useGetWallet({ account: mode }, { query: { queryKey: [], refetchInterval: 5000 } });
   const [profileOpen, setProfileOpen] = useState(false);
   const queryClient = useQueryClient();
 
@@ -201,7 +211,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 initial={{ opacity: 0, width: 0 }}
                 animate={{ opacity: 1, width: "auto" }}
                 exit={{ opacity: 0, width: 0 }}
-                className="font-bold tracking-tight whitespace-nowrap overflow-hidden"
+                transition={{ duration: 0.2 }}
+                className="font-bold text-sm whitespace-nowrap overflow-hidden"
               >
                 TradersHub
               </motion.span>
@@ -209,47 +220,40 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </AnimatePresence>
         </div>
 
-        {/* Account Switcher */}
-        <div className="border-b border-border py-2">
-          <AccountSwitcher sidebarOpen={sidebarOpen} />
-        </div>
-
-        {/* Nav */}
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 px-2 space-y-0.5">
+        {/* Navigation */}
+        <nav className="flex-1 py-3 px-2 space-y-0.5 overflow-y-auto scrollbar-none">
           {navItems.map((item) => (
             <NavItem
               key={item.href}
-              {...item}
-              isActive={location === item.href}
+              href={item.href}
+              label={item.label}
+              icon={item.icon}
+              isActive={location === item.href || (item.href !== "/" && location.startsWith(item.href))}
               open={sidebarOpen}
             />
           ))}
-
-          {user?.isAdmin && (
-            <NavItem
-              href="/admin"
-              label="Admin"
-              icon={Shield}
-              isActive={location === "/admin"}
-              open={sidebarOpen}
-            />
-          )}
         </nav>
 
-        {/* Bottom nav */}
-        <div className="border-t border-border py-3 px-2 space-y-0.5">
+        {/* Account Switcher */}
+        <AccountSwitcher sidebarOpen={sidebarOpen} />
+
+        {/* Bottom items */}
+        <div className="border-t border-border py-2 px-2 space-y-0.5">
           {BOTTOM_ITEMS.map((item) => (
             <NavItem
               key={item.href}
-              {...item}
+              href={item.href}
+              label={item.label}
+              icon={item.icon}
               isActive={location === item.href}
               open={sidebarOpen}
             />
           ))}
           <motion.button
-            onClick={logout}
+            onClick={() => logout()}
+            className="relative flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-colors w-full text-left text-muted-foreground hover:text-destructive hover:bg-destructive/5"
             whileHover={{ x: 2 }}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-colors"
+            transition={{ duration: 0.15 }}
           >
             <LogOut className="w-4 h-4 flex-shrink-0" />
             <AnimatePresence>
@@ -258,6 +262,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   initial={{ opacity: 0, width: 0 }}
                   animate={{ opacity: 1, width: "auto" }}
                   exit={{ opacity: 0, width: 0 }}
+                  transition={{ duration: 0.2 }}
                   className="text-sm font-medium whitespace-nowrap overflow-hidden"
                 >
                   Logout
@@ -268,10 +273,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </motion.aside>
 
-      {/* Main */}
-      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-        {/* Top Nav */}
-        <header className="h-14 flex-shrink-0 flex items-center justify-between px-4 border-b border-border bg-card/60 backdrop-blur-xl z-20">
+      {/* Main content */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        {/* Header */}
+        <header className="h-14 flex items-center justify-between px-4 border-b border-border flex-shrink-0 gap-3">
           <div className="flex items-center gap-3">
             <button
               onClick={toggleSidebar}
@@ -283,55 +288,30 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Account mode indicator */}
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={mode}
-                initial={{ opacity: 0, scale: 0.9, y: -4 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.9, y: -4 }}
-                transition={{ duration: 0.2 }}
-                className={`hidden sm:flex items-center gap-2 border rounded-lg px-3 py-1.5 ${isDemo ? "bg-amber-500/8 border-amber-500/25" : "bg-emerald-500/8 border-emerald-500/25"}`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full animate-pulse ${isDemo ? "bg-amber-400" : "bg-emerald-400"}`} />
-                <Wallet className={`w-3.5 h-3.5 ${isDemo ? "text-amber-400" : "text-primary"}`} />
-                <span className="text-sm font-mono font-semibold">
-                  {isDemo
-                    ? `$${demoBalance.toLocaleString("en-US", { minimumFractionDigits: 2 })} USD`
-                    : wallet
-                      ? `$${(Number(wallet.balance) / 130).toLocaleString("en-US", { minimumFractionDigits: 2 })} USD`
-                      : "—"
-                  }
-                </span>
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${isDemo ? "bg-amber-500/20 text-amber-400" : "bg-emerald-500/20 text-emerald-400"}`}>
-                  {isDemo ? "DEMO" : "REAL"}
-                </span>
-                {isDemo && (
-                  <button
-                    onClick={() => refreshDemoBalance()}
-                    className="ml-0.5 w-5 h-5 flex items-center justify-center rounded-md text-amber-400 hover:bg-amber-500/20 transition-colors"
-                    title="Refresh Demo Balance"
-                  >
-                    <RefreshCw className="w-3 h-3" />
-                  </button>
-                )}
-              </motion.div>
-            </AnimatePresence>
+            {/* Balance display */}
+            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-sm ${isDemo ? "border-amber-500/20 bg-amber-500/5" : "border-border bg-card/50"}`}>
+              <Wallet className="w-3.5 h-3.5 text-muted-foreground" />
+              <span className="font-mono font-bold">
+                ${(wallet?.balance ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD
+              </span>
+              <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${isDemo ? "bg-amber-500/15 text-amber-400 border border-amber-500/20" : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/20"}`}>
+                {isDemo ? "DEMO" : "REAL"}
+              </span>
+            </div>
 
             {/* Notifications */}
-            <button className="relative w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
+            <button className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-accent transition-colors relative">
               <Bell className="w-4 h-4" />
-              <span className="absolute top-1 right-1 w-2 h-2 bg-primary rounded-full" />
             </button>
 
             {/* Profile */}
             <div className="relative">
               <button
                 onClick={() => setProfileOpen(!profileOpen)}
-                className="flex items-center gap-2 bg-card/80 border border-border rounded-lg px-2.5 py-1.5 hover:bg-accent transition-colors"
+                className="flex items-center gap-2 px-2 py-1.5 rounded-xl hover:bg-accent transition-colors"
               >
-                <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center text-xs font-bold text-primary">
-                  {user?.name?.charAt(0).toUpperCase()}
+                <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0">
+                  <span className="text-xs font-bold text-primary">{user?.name?.[0]?.toUpperCase() ?? "U"}</span>
                 </div>
                 <span className="hidden sm:block text-xs font-medium max-w-[100px] truncate">{user?.name}</span>
                 <ChevronDown className="w-3 h-3 text-muted-foreground" />
